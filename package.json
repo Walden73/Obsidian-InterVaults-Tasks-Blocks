@@ -1,0 +1,30 @@
+{
+	"name": "simple-tasks-blocks-advancedr",
+	"version": "1.0.0",
+	"description": "A simple plugin to manage task blocks in Obsidian.",
+	"main": "main.js",
+	"scripts": {
+		"dev": "node esbuild.config.mjs",
+		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+		"version": "node version-bump.mjs && git add manifest.json versions.json",
+		"lint": "eslint main.ts l10n.ts",
+		"lint:fix": "eslint main.ts l10n.ts --fix"
+	},
+	"keywords": [],
+	"author": "Franck Walden",
+	"license": "MIT",
+	"devDependencies": {
+		"@electron/remote": "^2.1.3",
+		"@types/node": "^16.11.6",
+		"@typescript-eslint/eslint-plugin": "^5.29.0",
+		"@typescript-eslint/parser": "^5.29.0",
+		"builtin-modules": "3.3.0",
+		"electron": "^39.2.7",
+		"esbuild": "^0.27.2",
+		"eslint": "^8.57.1",
+		"obsidian": "latest",
+		"prettier": "^3.7.4",
+		"tslib": "2.4.0",
+		"typescript": "4.7.4"
+	}
+}
