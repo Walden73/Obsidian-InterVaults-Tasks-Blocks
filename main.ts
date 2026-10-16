@@ -1,6 +1,44 @@
 import { App, Plugin, PluginSettingTab, Setting, WorkspaceLeaf, ItemView, Modal, Notice, setIcon, Menu, moment } from 'obsidian';
-import * as fs from 'fs';
 import { t, MESSAGES } from './l10n';
+
+declare function require(id: string): any;
+
+// Charge les outils "ordi" seulement s'ils existent.
+// Sur téléphone, ça n'existe pas : on renvoie null au lieu de casser.
+function getNodeFs(): typeof import('fs') | null {
+  try {
+    if (typeof require !== 'undefined') {
+      return require('fs') as typeof import('fs');
+    }
+  } catch {
+    // pas dispo (téléphone) → on gère plus bas
+  }
+  return null;
+}
+
+function getElectronDialog(): ElectronRemote['dialog'] | null {
+  try {
+    if (typeof require !== 'undefined') {
+      try {
+        const remotePkg = require('@electron/remote') as Record<string, unknown>;
+        const remote = (remotePkg.default || remotePkg) as unknown as ElectronRemote;
+        if (remote?.dialog) return remote.dialog;
+      } catch {
+        // @electron/remote indisponible, on essaie electron
+      }
+      try {
+        const electronPkg = require('electron') as Record<string, unknown>;
+        const remote = (electronPkg.remote || (electronPkg.default as Record<string, unknown> | undefined)?.remote) as unknown as ElectronRemote;
+        if (remote?.dialog) return remote.dialog;
+      } catch {
+        // electron indisponible
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
 
 // --- Interfaces ---
 
@@ -52,7 +90,7 @@ const DEFAULT_SETTINGS: SimpleTasksBlocksSettings = {
   futureTasksCount: 10
 }
 
-const VIEW_TYPE_TASKS = "simple-tasks-blocks-advancedr-view";
+const VIEW_TYPE_TASKS = "simple-tasks-blocks-advanced-view";
 
 const COLOR_VALUES = {
   'Default': '',
@@ -77,7 +115,7 @@ export default class SimpleTasksBlocksPlugin extends Plugin {
       (leaf) => new TasksView(leaf, this)
     );
 
-    this.addRibbonIcon('list-checks', 'Simple Tasks Blocks Advancedr', () => {
+    this.addRibbonIcon('list-checks', 'Simple Tasks Blocks Advanced', () => {
       void this.activateView();
     });
 
@@ -95,14 +133,21 @@ export default class SimpleTasksBlocksPlugin extends Plugin {
     this.setupSharedFileWatcher();
   }
 
-  setupSharedFileWatcher() {
-    if (this.settings.sharedFilePath) {
-      try {
-        if (fs.existsSync(this.settings.sharedFilePath)) {
-          let fsWait: NodeJS.Timeout | null = null;
+  private sharedWatcher: { close: () => void } | null = null;
 
-          fs.watch(this.settings.sharedFilePath, (eventType: string, filename: string) => {
-            if (filename && eventType === 'change') {
+  setupSharedFileWatcher() {
+    try { this.sharedWatcher?.close(); } catch { /* ignore */ }
+    this.sharedWatcher = null;
+    const nodeFs = getNodeFs();
+    if (!nodeFs) return;
+    if (this.settings.sharedFilePath) {
+      const sharedPath = this.resolveSharedFilePath(this.settings.sharedFilePath);
+      try {
+        if (nodeFs.existsSync(sharedPath)) {
+          let fsWait: ReturnType<typeof setTimeout> | null = null;
+
+          const watcher = nodeFs.watch(sharedPath, (eventType: string) => {
+            if (eventType === 'change') {
               if (fsWait) return;
 
               fsWait = setTimeout(() => {
@@ -118,6 +163,7 @@ export default class SimpleTasksBlocksPlugin extends Plugin {
               }, 100);
             }
           });
+          this.sharedWatcher = watcher;
         }
       } catch (e) {
         // Ignore watcher error
@@ -126,13 +172,10 @@ export default class SimpleTasksBlocksPlugin extends Plugin {
   }
 
   onunload() {
-    if (this.settings.sharedFilePath) {
-      try {
-        fs.unwatchFile(this.settings.sharedFilePath);
-      } catch {
-        // Ignore
-      }
+    try { this.sharedWatcher?.close(); } catch {
+      // Ignore
     }
+    this.sharedWatcher = null;
   }
 
   async loadSettings() {
@@ -143,6 +186,22 @@ export default class SimpleTasksBlocksPlugin extends Plugin {
     await this.saveData(this.settings);
     this.setupSharedFileWatcher();
     this.refreshViews();
+  }
+
+  // Si le chemin est dans le coffre ("shared-tasks.json"),
+  // on le transforme en vrai chemin complet sur l'ordi.
+  // Comme ça, la lecture du fichier marche dans les deux cas.
+  resolveSharedFilePath(p: string): string {
+    try {
+      if (!p) return p;
+      const isAbsolute = p.startsWith('/') || /^[A-Za-z]:\\/.test(p) || p.startsWith('~') || p.startsWith('\\');
+      if (isAbsolute) return p;
+      const adapter = this.app.vault.adapter as unknown as { getFullPath?: (path: string) => string };
+      if (adapter?.getFullPath) return adapter.getFullPath(p);
+    } catch {
+      // ignore
+    }
+    return p;
   }
 
   refreshViews(isSync = false) {
@@ -160,9 +219,14 @@ export default class SimpleTasksBlocksPlugin extends Plugin {
     const useShared = isShared !== undefined ? isShared : (this.settings.activeContext === 'shared');
 
     if (useShared && this.settings.sharedFilePath) {
+      const nodeFs = getNodeFs();
+      if (!nodeFs) {
+        new Notice(t('ERR_READ_SHARED'));
+        return [];
+      }
       try {
-        if (fs.existsSync(this.settings.sharedFilePath)) {
-          const content = fs.readFileSync(this.settings.sharedFilePath, 'utf8');
+        if (nodeFs.existsSync(this.resolveSharedFilePath(this.settings.sharedFilePath))) {
+          const content = nodeFs.readFileSync(this.resolveSharedFilePath(this.settings.sharedFilePath), 'utf8');
           const data = JSON.parse(content);
           return data.categories || [];
         }
@@ -178,11 +242,16 @@ export default class SimpleTasksBlocksPlugin extends Plugin {
     const useShared = isShared !== undefined ? isShared : (this.settings.activeContext === 'shared');
 
     if (useShared && this.settings.sharedFilePath) {
+      const nodeFs = getNodeFs();
+      if (!nodeFs) {
+        new Notice(t('ERR_SAVE_SHARED'));
+        return;
+      }
       try {
         let freshCategories: Category[] = [];
-        if (fs.existsSync(this.settings.sharedFilePath)) {
+        if (nodeFs.existsSync(this.resolveSharedFilePath(this.settings.sharedFilePath))) {
           try {
-            const content = fs.readFileSync(this.settings.sharedFilePath, 'utf8');
+            const content = nodeFs.readFileSync(this.resolveSharedFilePath(this.settings.sharedFilePath), 'utf8');
             const data = JSON.parse(content);
             freshCategories = data.categories || [];
           } catch {
@@ -242,7 +311,7 @@ export default class SimpleTasksBlocksPlugin extends Plugin {
 
         const data = { categories: mergedCategories };
 				try {
-					fs.writeFileSync(this.settings.sharedFilePath, JSON.stringify(data, null, 2));
+					nodeFs.writeFileSync(this.resolveSharedFilePath(this.settings.sharedFilePath), JSON.stringify(data, null, 2));
 					this.refreshViews();
 				} catch (err) {
 					throw new Error(`Failed to write file: ${err}`);
@@ -261,9 +330,14 @@ export default class SimpleTasksBlocksPlugin extends Plugin {
     const useShared = isShared !== undefined ? isShared : (this.settings.activeContext === 'shared');
 
     if (useShared && this.settings.sharedFilePath) {
+      const nodeFs = getNodeFs();
+      if (!nodeFs) {
+        new Notice(t('ERR_CLEAN_SHARED'));
+        return;
+      }
       try {
-        if (fs.existsSync(this.settings.sharedFilePath)) {
-          const content = fs.readFileSync(this.settings.sharedFilePath, 'utf8');
+        if (nodeFs.existsSync(this.resolveSharedFilePath(this.settings.sharedFilePath))) {
+          const content = nodeFs.readFileSync(this.resolveSharedFilePath(this.settings.sharedFilePath), 'utf8');
           const data = JSON.parse(content) as { categories: Category[] };
           const categories = data.categories || [];
 
@@ -276,7 +350,7 @@ export default class SimpleTasksBlocksPlugin extends Plugin {
 
           if (changed) {
             const newData = { categories: categories };
-            fs.writeFileSync(this.settings.sharedFilePath, JSON.stringify(newData, null, 2));
+            nodeFs.writeFileSync(this.resolveSharedFilePath(this.settings.sharedFilePath), JSON.stringify(newData, null, 2));
             this.refreshViews();
             new Notice(t('NOTICE_CLEANED_SHARED'));
           } else {
@@ -373,9 +447,14 @@ export default class SimpleTasksBlocksPlugin extends Plugin {
     const useShared = isShared !== undefined ? isShared : (this.settings.activeContext === 'shared');
 
     if (useShared && this.settings.sharedFilePath) {
+      const nodeFs = getNodeFs();
+      if (!nodeFs) {
+        new Notice(t('ERR_DEL_SHARED_CAT'));
+        return;
+      }
       try {
-        if (fs.existsSync(this.settings.sharedFilePath)) {
-          const content = fs.readFileSync(this.settings.sharedFilePath, 'utf8');
+        if (nodeFs.existsSync(this.resolveSharedFilePath(this.settings.sharedFilePath))) {
+          const content = nodeFs.readFileSync(this.resolveSharedFilePath(this.settings.sharedFilePath), 'utf8');
           const data = JSON.parse(content) as { categories: Category[] };
           let categories = data.categories || [];
           const initialLength = categories.length;
@@ -383,7 +462,7 @@ export default class SimpleTasksBlocksPlugin extends Plugin {
 
           if (categories.length !== initialLength) {
             const newData = { categories: categories };
-            fs.writeFileSync(this.settings.sharedFilePath, JSON.stringify(newData, null, 2));
+            nodeFs.writeFileSync(this.resolveSharedFilePath(this.settings.sharedFilePath), JSON.stringify(newData, null, 2));
             this.refreshViews();
           }
         }
@@ -418,16 +497,21 @@ export default class SimpleTasksBlocksPlugin extends Plugin {
     const useShared = isShared !== undefined ? isShared : (this.settings.activeContext === 'shared');
 
     if (useShared && this.settings.sharedFilePath) {
+      const nodeFs = getNodeFs();
+      if (!nodeFs) {
+        new Notice(t('ERR_DEL_SHARED_TASK'));
+        return;
+      }
       try {
-        if (fs.existsSync(this.settings.sharedFilePath)) {
-          const content = fs.readFileSync(this.settings.sharedFilePath, 'utf8');
+        if (nodeFs.existsSync(this.resolveSharedFilePath(this.settings.sharedFilePath))) {
+          const content = nodeFs.readFileSync(this.resolveSharedFilePath(this.settings.sharedFilePath), 'utf8');
           const data = JSON.parse(content) as { categories: Category[] };
           const categories = data.categories || [];
           const category = categories.find((c: Category) => c.id === categoryId);
           if (category) {
             category.tasks = category.tasks.filter((t) => t.id !== taskId);
             const newData = { categories: categories };
-            fs.writeFileSync(this.settings.sharedFilePath, JSON.stringify(newData, null, 2));
+            nodeFs.writeFileSync(this.resolveSharedFilePath(this.settings.sharedFilePath), JSON.stringify(newData, null, 2));
             this.refreshViews();
           }
         }
@@ -473,85 +557,94 @@ class SimpleTasksBlocksSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    new Setting(containerEl)
+    let pathFieldEl: HTMLInputElement | null = null;
+    let pathBtnEl: HTMLButtonElement | null = null;
+    const pathSetting = new Setting(containerEl)
       .setName(t('SETTING_PATH_NAME'))
       .setDesc(t('SETTING_PATH_DESC'))
-      .addText(text => text
-        .setValue(this.plugin.settings.sharedFilePath || '')
-        .setPlaceholder(t('SETTING_PATH_PLACEHOLDER'))
-        .setDisabled(true)
-      )
-      .addButton(btn => btn
-        .setButtonText(t('BTN_BROWSE'))
-        .setTooltip(t('TIP_SELECT_FILE'))
-        .onClick(() => {
-          try {
-            const input = document.createElement('input');
-            input.type = 'file';
-            input.accept = '.json';
-            input.setCssProps({ display: 'none' });
-            document.body.appendChild(input);
-            input.onchange = async () => {
-              if (input.files && input.files.length > 0) {
-                const file = input.files[0];
-                const filePath = (file as File & { path: string }).path;
-
-                if (filePath) {
-                  this.plugin.settings.sharedFilePath = filePath;
-                  await this.plugin.saveSettings();
-                  this.display();
-                  new Notice(t('NOTICE_SHARED_ENABLED', filePath));
-                }
-              }
-              document.body.removeChild(input);
-            };
-
-            input.click();
-            setTimeout(() => {
-              if (document.body.contains(input)) {
-                document.body.removeChild(input);
-              }
-            }, 30000);
-
-          } catch (e) {
-            new Notice(t('ERR_FILE_PICKER'));
-          }
-        }))
-      .addButton(btn => btn
-        .setButtonText(t('BTN_CREATE_NEW'))
+      .addText(text => {
+        pathFieldEl = text.inputEl;
+        return text
+          .setValue(this.plugin.settings.sharedFilePath || '')
+          .setPlaceholder(t('SETTING_PATH_PLACEHOLDER'))
+          .setDisabled(true);
+      })
+      .addButton(btn => {
+        pathBtnEl = btn.buttonEl;
+        return btn
+        .setButtonText("create/browse shared file")
         .setTooltip(t('TIP_CREATE_FILE'))
         .onClick(async () => {
           try {
-            let remote: ElectronRemote | undefined;
-            try {
-              const imported = await import('@electron/remote');
-              const moduleData = imported as Record<string, unknown>;
-              remote = (moduleData.default || imported) as ElectronRemote;
-            } catch {
-              const electron = await import('electron');
-              const electronModule = electron as Record<string, unknown>;
-              const defaultExport = electronModule.default as Record<string, unknown> | undefined;
-              remote = (electronModule.remote || defaultExport?.remote) as ElectronRemote;
+            const dialog = getElectronDialog();
+            const nodeFs = getNodeFs();
+
+            if (dialog && nodeFs) {
+              const result = await dialog.showSaveDialog({
+                filters: [{ name: 'Fichiers de tâches (JSON)', extensions: ['json'] }]
+              });
+
+              if (!result.canceled && result.filePath) {
+                // Si le fichier existe déjà avec du contenu, on le garde tel quel.
+                let keepExisting = false;
+                try {
+                  if (nodeFs.existsSync(result.filePath)) {
+                    const raw = nodeFs.readFileSync(result.filePath, 'utf8').trim();
+                    if (raw) {
+                      JSON.parse(raw);
+                      keepExisting = true;
+                    }
+                  }
+                } catch {
+                  keepExisting = false;
+                }
+                if (!keepExisting) {
+                  nodeFs.writeFileSync(result.filePath, JSON.stringify({ categories: [] }, null, 2));
+                }
+                this.plugin.settings.sharedFilePath = result.filePath;
+                await this.plugin.saveSettings();
+                this.display();
+                return;
+              }
+              return;
             }
 
-            if (!remote) throw new Error("Electron remote not available");
-
-            const dialog = remote.dialog;
-            const result = await dialog.showSaveDialog({
-              filters: [{ name: 'Fichiers de tâches (JSON)', extensions: ['json'] }]
-            });
-
-            if (!result.canceled && result.filePath) {
-              fs.writeFileSync(result.filePath, JSON.stringify({ categories: [] }, null, 2));
-              this.plugin.settings.sharedFilePath = result.filePath;
-              await this.plugin.saveSettings();
-              this.display();
+            // Pas de fenêtre système (téléphone ou version web) :
+            // on crée le fichier commun directement dans le coffre.
+            const fileName = 'shared-tasks.json';
+            const existing = this.app.vault.getAbstractFileByPath(fileName);
+            if (!existing) {
+              await this.app.vault.create(fileName, JSON.stringify({ categories: [] }, null, 2));
             }
+            this.plugin.settings.sharedFilePath = fileName;
+            await this.plugin.saveSettings();
+            this.display();
+            new Notice(t('NOTICE_SHARED_ENABLED', fileName));
           } catch {
             new Notice(t('ERR_CREATE_FILE_MODAL'));
             new SharedSetupModal(this.app, this.plugin).open();
           }
-        }));
+        });
+      });
+
+    // Champ pleine largeur + bouton en dessous : on voit le chemin entier.
+    pathSetting.settingEl.setCssProps({ 'flex-wrap': 'wrap' });
+    pathSetting.infoEl.setCssProps({ width: '100%' });
+    pathSetting.controlEl.setCssProps({
+      width: '100%',
+      display: 'flex',
+      'flex-direction': 'column',
+      'align-items': 'stretch',
+      gap: '8px',
+      'margin-top': '4px'
+    });
+    if (pathFieldEl) {
+      pathFieldEl.setCssProps({ width: '100%' });
+      pathFieldEl.title = this.plugin.settings.sharedFilePath || '';
+    }
+    if (pathBtnEl) {
+      pathBtnEl.setCssProps({ 'align-self': 'flex-end' });
+    }
 
     new Setting(containerEl)
       .setName(t('SETTING_CONFIRM_DEL'))
@@ -1706,25 +1799,12 @@ class SharedSetupModal extends Modal {
     browseBtn.addEventListener("click", () => {
       (async () => {
         try {
-          let remote: ElectronRemote | null = null;
-          try {
-            const imported = await import('@electron/remote') as unknown as Record<string, unknown>;
-            remote = (imported.default || imported) as ElectronRemote;
-          } catch {
-            try {
-              const electron = await import('electron') as unknown as Record<string, unknown>;
-              const defaultExport = electron.default as Record<string, unknown> | undefined;
-              remote = (electron.remote || defaultExport?.remote) as ElectronRemote;
-            } catch {
-              remote = null;
-            }
-          }
+          const dialog = getElectronDialog();
 
-          if (!remote) {
+          if (!dialog) {
             throw new Error("Electron remote not available");
           }
 
-          const dialog = remote.dialog;
           const result = await dialog.showOpenDialog({
             properties: ['openFile'],
             filters: [{ name: 'Fichiers de tâches (JSON)', extensions: ['json'] }]
@@ -1759,34 +1839,42 @@ class SharedSetupModal extends Modal {
     createBtn.addEventListener("click", () => {
       (async () => {
         try {
-          let remote: ElectronRemote | null = null;
-          try {
-            const imported = await import('@electron/remote') as unknown as Record<string, unknown>;
-            remote = (imported.default || imported) as ElectronRemote;
-          } catch {
-            try {
-              const electron = await import('electron') as unknown as Record<string, unknown>;
-              const defaultExport = electron.default as Record<string, unknown> | undefined;
-              remote = (electron.remote || defaultExport?.remote) as ElectronRemote;
-            } catch {
-              remote = null;
+          const dialog = getElectronDialog();
+          const nodeFs = getNodeFs();
+
+          if (dialog && nodeFs) {
+            const result = await dialog.showSaveDialog({
+              filters: [{ name: 'Fichiers de tâches (JSON)', extensions: ['json'] }]
+            });
+
+            if (!result.canceled && result.filePath) {
+              let keepExisting = false;
+              try {
+                if (nodeFs.existsSync(result.filePath)) {
+                  const raw = nodeFs.readFileSync(result.filePath, 'utf8').trim();
+                  if (raw) {
+                    JSON.parse(raw);
+                    keepExisting = true;
+                  }
+                }
+              } catch {
+                keepExisting = false;
+              }
+              if (!keepExisting) {
+                nodeFs.writeFileSync(result.filePath, JSON.stringify({ categories: [] }, null, 2));
+              }
+              await handleFileSelection(result.filePath);
             }
+            return;
           }
 
-          if (!remote) {
-            throw new Error("Electron remote not available");
+          // Pas de fenêtre système : fichier créé dans le coffre.
+          const fileName = 'shared-tasks.json';
+          const existing = this.app.vault.getAbstractFileByPath(fileName);
+          if (!existing) {
+            await this.app.vault.create(fileName, JSON.stringify({ categories: [] }, null, 2));
           }
-
-          const dialog = remote.dialog;
-          const result = await dialog.showSaveDialog({
-            filters: [{ name: 'Fichiers de tâches (JSON)', extensions: ['json'] }]
-          });
-
-          if (!result.canceled && result.filePath) {
-            const fs = await import('fs');
-            fs.writeFileSync(result.filePath, JSON.stringify({ categories: [] }, null, 2));
-            await handleFileSelection(result.filePath);
-          }
+          await handleFileSelection(fileName);
         } catch (e) {
           new Notice(t('ERR_CREATE_FILE', String(e)));
         }

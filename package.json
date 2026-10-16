@@ -1,5 +1,5 @@
 {
-	"name": "simple-tasks-blocks-advancedr",
+	"name": "simple-tasks-blocks-advanced",
 	"version": "1.0.0",
 	"description": "A simple plugin to manage task blocks in Obsidian.",
 	"main": "main.js",
