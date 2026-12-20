@@ -63,7 +63,7 @@ interface Category {
   lastSortOrder?: 'asc' | 'desc';
 }
 
-interface SimpleTasksBlocksSettings {
+interface InterVaultsTasksBlocksSettings {
   categories: Category[];
   confirmTaskDeletion: boolean;
   dateFormat: 'YYYY-MM-DD' | 'DD-MM-YYYY' | 'Automatic';
@@ -81,7 +81,7 @@ interface ElectronRemote {
   remote?: ElectronRemote;
 }
 
-const DEFAULT_SETTINGS: SimpleTasksBlocksSettings = {
+const DEFAULT_SETTINGS: InterVaultsTasksBlocksSettings = {
   categories: [],
   confirmTaskDeletion: false,
   dateFormat: 'Automatic',
@@ -90,7 +90,7 @@ const DEFAULT_SETTINGS: SimpleTasksBlocksSettings = {
   futureTasksCount: 10
 }
 
-const VIEW_TYPE_TASKS = "simple-tasks-blocks-advanced-view";
+const VIEW_TYPE_TASKS = "intervaults-tasks-blocks-view";
 
 const COLOR_VALUES = {
   'Default': '',
@@ -104,8 +104,8 @@ const COLOR_VALUES = {
 
 // --- Main Plugin Class ---
 
-export default class SimpleTasksBlocksPlugin extends Plugin {
-  settings: SimpleTasksBlocksSettings;
+export default class InterVaultsTasksBlocksPlugin extends Plugin {
+  settings: InterVaultsTasksBlocksSettings;
 
   async onload() {
     await this.loadSettings();
@@ -115,7 +115,7 @@ export default class SimpleTasksBlocksPlugin extends Plugin {
       (leaf) => new TasksView(leaf, this)
     );
 
-    this.addRibbonIcon('list-checks', 'Simple Tasks Blocks Advanced', () => {
+    this.addRibbonIcon('list-checks', t('RIBBON_TITLE'), () => {
       void this.activateView();
     });
 
@@ -129,7 +129,7 @@ export default class SimpleTasksBlocksPlugin extends Plugin {
       }
     });
 
-    this.addSettingTab(new SimpleTasksBlocksSettingTab(this.app, this));
+    this.addSettingTab(new InterVaultsTasksBlocksSettingTab(this.app, this));
     this.setupSharedFileWatcher();
   }
 
@@ -545,10 +545,10 @@ export default class SimpleTasksBlocksPlugin extends Plugin {
 
 // --- Settings Tab ---
 
-class SimpleTasksBlocksSettingTab extends PluginSettingTab {
-  plugin: SimpleTasksBlocksPlugin;
+class InterVaultsTasksBlocksSettingTab extends PluginSettingTab {
+  plugin: InterVaultsTasksBlocksPlugin;
 
-  constructor(app: App, plugin: SimpleTasksBlocksPlugin) {
+  constructor(app: App, plugin: InterVaultsTasksBlocksPlugin) {
     super(app, plugin);
     this.plugin = plugin;
   }
@@ -665,7 +665,7 @@ class SimpleTasksBlocksSettingTab extends PluginSettingTab {
         .addOption('DD-MM-YYYY', t('FMT_DAY_MONTH_YEAR'))
         .setValue(this.plugin.settings.dateFormat)
         .onChange(async (value) => {
-          this.plugin.settings.dateFormat = value as SimpleTasksBlocksSettings['dateFormat'];
+          this.plugin.settings.dateFormat = value as InterVaultsTasksBlocksSettings['dateFormat'];
           await this.plugin.saveSettings();
         }));
 
@@ -689,11 +689,11 @@ class SimpleTasksBlocksSettingTab extends PluginSettingTab {
 // --- View ---
 
 class TasksView extends ItemView {
-  plugin: SimpleTasksBlocksPlugin;
+  plugin: InterVaultsTasksBlocksPlugin;
   draggedCategoryIndex: number | null = null;
   icon = "list-checks";
 
-  constructor(leaf: WorkspaceLeaf, plugin: SimpleTasksBlocksPlugin) {
+  constructor(leaf: WorkspaceLeaf, plugin: InterVaultsTasksBlocksPlugin) {
     super(leaf);
     this.plugin = plugin;
   }
@@ -1765,9 +1765,9 @@ class ScratchpadModal extends Modal {
 }
 
 class SharedSetupModal extends Modal {
-  plugin: SimpleTasksBlocksPlugin;
+  plugin: InterVaultsTasksBlocksPlugin;
 
-  constructor(app: App, plugin: SimpleTasksBlocksPlugin) {
+  constructor(app: App, plugin: InterVaultsTasksBlocksPlugin) {
     super(app);
     this.plugin = plugin;
   }

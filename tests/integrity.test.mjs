@@ -91,3 +91,19 @@ test('tous les médias référencés dans README.md existent dans le dépôt', (
     assert.ok(fs.existsSync(target), `Média manquant référencé dans README.md : ${ref}`);
   }
 });
+
+test('aucune référence à l\'ancien nom ne subsiste dans les fichiers principaux', () => {
+  const files = ['manifest.json', 'package.json', 'main.ts', 'l10n.ts', 'README.md', 'LICENSE'];
+  const forbidden = /simple[-_ ]tasks[-_ ]blocks|simple-tasks-blocks-advanced/i;
+
+  for (const file of files) {
+    const content = readText(file);
+    assert.doesNotMatch(content, forbidden, `Ancien nom trouvé dans ${file}`);
+  }
+});
+
+test('LICENSE contient une vraie licence MIT', () => {
+  const license = readText('LICENSE');
+  assert.match(license, /^MIT License/);
+  assert.match(license, /Walden73/);
+});

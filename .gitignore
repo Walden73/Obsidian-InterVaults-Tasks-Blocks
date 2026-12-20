@@ -1,9 +1,9 @@
 node_modules/
 .DS_Store
 main.js
-styles.css
-manifest.json
 .trae/
+.env
+.env.*
 *.json
 !manifest.json
 !package.json

@@ -1,4 +1,4 @@
-**Simple Tasks Blocks Advanced** is a standalone task manager for Obsidian that lives in your sidebar. It offers a unique dual-storage system (local vault or shared JSON file) for seamless cross-vault synchronization, featuring intuitive category blocks, recurring tasks, and full multilingual support.
+**InterVaults Tasks Blocks** is a standalone task manager for Obsidian that lives in your sidebar. It offers a unique dual-storage system (local vault or shared JSON file) for seamless cross-vault synchronization, featuring intuitive category blocks, recurring tasks, and full multilingual support.
 
 ## The power of two modes
 
@@ -42,7 +42,7 @@ The core strength of this plugin is its flexibility in how your data is stored:
 
 ## How to use
 
-1. Open the **Simple tasks blocks** view from the ribbon icon (`list-checks`).
+1. Open the **InterVaults Tasks Blocks** view from the ribbon icon (`list-checks`).
 2. **Choose your mode**: Go to the settings icon in the view header to toggle between Local and Shared storage.
 3. Click **+ category** to create your first block.
 4. Add tasks and manage their dates or recurrence using the interactive icons if you need.
@@ -67,7 +67,7 @@ Real-time Sync: Any change made in one vault will now instantly reflect in all c
 
 ## Installation
 
-### Installation via BRAT (Advanced Version)
+### Installation via BRAT
 Since this version of the plugin requires access to the system file system (to allow sharing tasks between different vaults or external folders), it is distributed as a Beta Plugin. It cannot be found on the official Obsidian Community Store due to security sandboxing restrictions.
 
 To install it, please follow these steps:
@@ -75,7 +75,7 @@ To install it, please follow these steps:
 1. Install BRAT: If you haven't already, install the Obsidian 42 - BRAT plugin from the official Community Plugins store.
 2. Open BRAT settings in Obsidian.
 3. Click on the Add Beta Plugin button.
-4. Paste the URL of this repository: https://github.com/Walden73/simple-tasks-blocks-advancedr
+4. Paste the URL of this repository: https://github.com/Walden73/Obsidian-InterVaults-Tasks-Blocks
 5. Click Add Plugin.
 6. Enable the Plugin
 
@@ -84,7 +84,7 @@ Check for Updates: BRAT will automatically notify you or update the plugin when 
 ### Manual installation
 
 1. Download `main.js`, `manifest.json`, and `styles.css` from the latest **release**.
-2. Create a folder named `simple-tasks-blocks-advancedr` in your vault's `.obsidian/plugins/` directory.
+2. Create a folder named `intervaults-tasks-blocks` in your vault's `.obsidian/plugins/` directory.
 3. Move the downloaded files into that folder.
 4. Reload Obsidian and enable the plugin in the settings.
 
