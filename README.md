@@ -1,4 +1,8 @@
+<img src="https://raw.githubusercontent.com/Walden73/Obsidian-InterVaults-Tasks-Blocks/HEAD/.github/readme/icon.png" width="112" alt="InterVaults Tasks Blocks">
+
 **InterVaults Tasks Blocks** is a standalone task manager for Obsidian that lives in your sidebar. It offers a unique dual-storage system (local vault or shared JSON file) for seamless cross-vault synchronization, featuring intuitive category blocks, recurring tasks, and full multilingual support.
+
+![InterVaults Tasks Blocks – démo](https://raw.githubusercontent.com/Walden73/Obsidian-InterVaults-Tasks-Blocks/HEAD/.github/readme/demo.gif)
 
 ## The power of two modes
 
